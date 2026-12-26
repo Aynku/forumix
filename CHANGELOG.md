@@ -8,6 +8,29 @@ Versionierung nach [SemVer](https://semver.org): `MAJOR.MINOR.PATCH`
 
 ---
 
+## v1.11.2 (2026-12-26)
+
+### Kontaktformular besser gegen Werbung geschützt
+
+Automatische Programme konnten über das Kontaktformular Werbung verschicken.
+Das Formular prüft jetzt genauer, wer eine Nachricht absendet.
+
+- **Rechenaufgabe für Gäste.** Gäste lösen vor dem Absenden eine kleine
+  Aufgabe, zum Beispiel „3 + 4“. Angemeldete Mitglieder sehen sie nicht.
+- **Prüfung der Zeit.** Das Formular weist Nachrichten ab, die direkt nach dem
+  Öffnen der Seite abgeschickt werden.
+- **Eingaben bleiben erhalten.** Nach einer falschen oder abgelaufenen Antwort
+  steht der Text weiter im Formular.
+- **Tippfehler zählen nicht mehr.** Eine falsche Eingabe verbraucht keine der
+  drei Nachrichten, die pro Stunde erlaubt sind.
+
+Beide Prüfungen richten sich nach der Einstellung **CAPTCHA aktiv** im
+Adminbereich. Das Forum bindet dafür keinen fremden Dienst ein.
+
+Keine Migration nötig.
+
+---
+
 ## v1.11.1 (2026-11-01)
 
 ### Fehlerseiten bei alten Links und im Profil behoben
