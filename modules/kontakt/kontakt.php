@@ -25,6 +25,8 @@ function kontakt_empfaenger(): string {
 }
 
 $empfaenger = kontakt_empfaenger();
+// Mitglieder haben die Pruefung schon bei der Registrierung hinter sich.
+$mitFrage   = !$cu && captcha_enabled();
 $gesendet   = false;
 $fehler     = '';
 $werte      = [
@@ -48,9 +50,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($empfaenger === '') {
         $fehler = t('kontakt_no_recipient');
-    } elseif (!rate_limit_check('kontakt', 3, 3600)) {
-        // Drei Nachrichten je Stunde und IP. Wer mehr braucht, schreibt im Forum.
-        $fehler = t('kontakt_too_many');
     } elseif (!empty($_POST['website'])) {
         // Honigtopf: das Feld ist im Formular versteckt. Wer es ausfuellt, ist
         // kein Mensch. Nach aussen sieht es aus wie ein normaler Fehler.
@@ -59,6 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fehler = t('kontakt_fields_required');
     } elseif (!filter_var($werte['email'], FILTER_VALIDATE_EMAIL)) {
         $fehler = t('kontakt_bad_email');
+    } elseif (!behavior_verify(post_str('_bt'))) {
+        $fehler = t('kontakt_zu_schnell');
+    } elseif ($mitFrage && !captcha_verify(post_str('_captcha_token'), post_str('_captcha_answer'))) {
+        $fehler = t('kontakt_frage_falsch');
+    } elseif (!rate_limit_check('kontakt', 3, 3600)) {
+        // Drei Nachrichten je Stunde und IP. Wer mehr braucht, schreibt im Forum.
+        // Erst hier zaehlen: ein Vertipper soll keine der drei verbrauchen.
+        $fehler = t('kontakt_too_many');
     } else {
         // Erst ablegen, dann senden — in dieser Reihenfolge. Faellt der
         // Mailversand aus, ist die Nachricht trotzdem da.
@@ -114,5 +121,7 @@ render('@kontakt/kontakt', [
     'empfaenger' => $empfaenger,
     'canAdmin'   => $canAdmin,
     'letzte'     => $letzte,
+    'token'      => behavior_token(),
+    'frage'      => $mitFrage && !$gesendet ? captcha_generate() : null,
     'selbst'     => $selbst,
 ]);

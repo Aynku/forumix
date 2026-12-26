@@ -7,7 +7,7 @@ return [
     'name'        => 'kontakt_modul_name',
     'description' => 'kontakt_modul_beschreibung',
     'icon'        => '✉️',
-    'version'     => '1.0',
+    'version'     => '1.1',
     // Nur in die Fusszeile: neben Impressum und Datenschutz sucht man den
     // Kontakt, nicht neben "Foren" und "Mitglieder". Und ohne Bildchen —
     // vor "Impressum" steht auch keines.

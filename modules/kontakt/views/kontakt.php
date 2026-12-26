@@ -1,7 +1,8 @@
 <?php if (!defined('FORUM_RUNNING')) { http_response_code(403); die('Forbidden'); } ?>
 <?php
   /** @var array $werte; @var bool $gesendet; @var string $fehler;
-      @var string $empfaenger; @var bool $canAdmin; @var array $letzte; @var string $selbst */
+      @var string $empfaenger; @var bool $canAdmin; @var array $letzte; @var string $selbst;
+      @var string $token; @var ?array $frage */
 ?>
 
 <div class="section-heading">✉️ <?= t('kontakt_modul_name') ?></div>
@@ -38,6 +39,7 @@
 
   <form method="post" class="form-card">
     <input type="hidden" name="csrf" value="<?= e($csrfToken) ?>">
+    <input type="hidden" name="_bt" value="<?= e($token) ?>">
 
     <?php /* Honigtopf: fuer Menschen unsichtbar, fuer Skripte ein Feld wie jedes andere. */ ?>
     <div style="position:absolute;left:-9999px" aria-hidden="true">
@@ -70,6 +72,16 @@
       <textarea name="nachricht" maxlength="5000" required
                 style="min-height:150px"><?= e($werte['nachricht']) ?></textarea>
     </div>
+
+    <?php if ($frage): ?>
+      <div class="form-row">
+        <label for="kontakt-frage"><?= t('kontakt_frage', '<strong>' . e($frage['question']) . '</strong>') ?></label>
+        <input type="text" id="kontakt-frage" name="_captcha_answer" required autocomplete="off"
+               inputmode="numeric" pattern="[0-9]*" maxlength="3" style="max-width:120px">
+        <input type="hidden" name="_captcha_token" value="<?= e($frage['token']) ?>">
+        <div class="form-hint"><?= t('kontakt_frage_warum') ?></div>
+      </div>
+    <?php endif; ?>
 
     <button class="btn btn-primary"><?= t('kontakt_nachricht_senden') ?></button>
   </form>
