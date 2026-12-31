@@ -8,6 +8,32 @@ Versionierung nach [SemVer](https://semver.org): `MAJOR.MINOR.PATCH`
 
 ---
 
+## v1.12.0 (2026-12-31)
+
+### Erster Beitrag neuer Mitglieder kann auf Freigabe warten
+
+Werbekonten melden sich an, bestätigen ihre Mail und schreiben kurz darauf
+ihren ersten Beitrag. Im Adminbereich unter **Registrierung** gibt es dafür
+eine neue Einstellung. Nach dem Update ist sie ausgeschaltet.
+
+- **Freigabe für den ersten Beitrag.** Bis zur Freigabe sehen ihn nur der
+  Verfasser und die Moderation. Danach schreibt das Mitglied ohne Prüfung. Wer
+  schon einen freigegebenen Beitrag hat, merkt von der Einstellung nichts.
+- **Nachgetragene Links.** Fügt ein Mitglied in seinen einzigen freigegebenen
+  Beitrag einen Link ein, wartet dieser Beitrag noch einmal.
+- **Benachrichtigung für die Moderation.** Sobald ein Beitrag wartet, erscheint
+  eine Nachricht an der Glocke. Das gilt auch für Foren, in denen die Freigabe
+  schon bisher eingeschaltet war.
+- **Wartende Beiträge bleiben verborgen.** Titel wartender Themen standen
+  bisher im Profil des Verfassers, und die Zahlen auf der Startseite zählten
+  sie mit.
+- **Zähler im Papierkorb.** Ein wartender Beitrag im Papierkorb verringerte die
+  Beitragszahlen, obwohl er nie mitgezählt wurde.
+
+**Migration v33 nötig.**
+
+---
+
 ## v1.11.3 (2026-12-31)
 
 ### Papierkorb bleibt nach dem Löschen offen
