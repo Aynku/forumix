@@ -79,7 +79,7 @@ function check_achievements(int $userId): array {
         if ($postCount >= 1000 && award_achievement($userId, 'posts_1000'))   $newOnes[] = 'posts_1000';
 
         // ── Threads ──
-        $threadCount = db_count('SELECT COUNT(*) FROM threads WHERE user_id = ?', [$userId]);
+        $threadCount = db_count('SELECT COUNT(*) FROM threads WHERE user_id = ? AND COALESCE(is_approved, 1) = 1', [$userId]);
         if ($threadCount >= 1  && award_achievement($userId, 'first_thread')) $newOnes[] = 'first_thread';
         if ($threadCount >= 10 && award_achievement($userId, 'threads_10'))   $newOnes[] = 'threads_10';
 

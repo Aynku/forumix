@@ -1391,6 +1391,14 @@
           <?php endif; ?>
           <div class="form-row">
             <label>
+              <input type="checkbox" name="first_post_approval" value="1"
+                <?= ($settings['first_post_approval'] ?? '0') === '1' ? 'checked' : '' ?>>
+              <?= t('adm_erster_beitrag_freigabe') ?>
+            </label>
+            <div class="form-hint"><?= t('adm_erster_beitrag_hinweis') ?></div>
+          </div>
+          <div class="form-row">
+            <label>
               <input type="checkbox" name="registration_terms_required" value="1"
                 <?= ($settings['registration_terms_required'] ?? '1') === '1' ? 'checked' : '' ?>>
               <?= t('adm_agb_pflicht') ?>

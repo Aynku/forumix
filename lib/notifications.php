@@ -258,6 +258,7 @@ function notification_icon(array $n): string {
         'pm'       => '📨',
         'warning'  => '⚠️',
         'report'   => '🚨',
+        'pending'  => '🚦',
         'approved' => '✅',
         'rejected' => '🚫',
         'mod_edit' => '✏️',
@@ -284,6 +285,9 @@ function notification_text(array $n): string {
         'report'   => $tt
             ? t('notif_report_in', '<strong>' . $from . '</strong>', $tt)
             : t('notif_report', '<strong>' . $from . '</strong>'),
+        'pending'  => $tt
+            ? t('notif_pending_in', '<strong>' . $from . '</strong>', $tt)
+            : t('notif_pending', '<strong>' . $from . '</strong>'),
         'approved' => $tt ? t('notif_approved_in', $tt) : t('notif_approved'),
         'rejected' => $tt ? t('notif_rejected_in', $tt) : t('notif_rejected'),
         'mod_edit' => $tt

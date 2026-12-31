@@ -318,6 +318,7 @@ if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'registration' => [
             'registration_enabled', 'email_verification_required',
             'registration_approval_required', 'registration_terms_required',
+            'first_post_approval',
             'min_username_length', 'min_password_length',
         ],
         'maintenance_mode' => [
@@ -353,6 +354,7 @@ if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'email_verification_required', 'notify_mods_on_report',
         'cookie_banner_enabled',
         'registration_approval_required',
+        'first_post_approval',
         'registration_terms_required',
         'module_quelle_an',
     ];

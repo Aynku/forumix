@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS `attachments` (
 CREATE TABLE IF NOT EXISTS `notifications` (
   `notif_id`     INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `user_id`      INT UNSIGNED NOT NULL,
-  `type`         ENUM('reply','mention','pm','warning','report','approved','rejected','mod_edit') NOT NULL,
+  `type`         ENUM('reply','mention','pm','warning','report','approved','rejected','mod_edit','pending') NOT NULL,
   `from_user_id` INT UNSIGNED DEFAULT NULL,
   `thread_id`    INT UNSIGNED DEFAULT NULL,
   `post_id`      INT UNSIGNED DEFAULT NULL,
@@ -609,6 +609,7 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
   ('captcha_threshold',     '3'),
   ('captcha_min_time',      '1500'),
   ('registration_approval_required', '0'),
+  ('first_post_approval',   '0'),
   ('registration_terms_required',    '1'),
   ('theme_max_width',       '1200');
 

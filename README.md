@@ -47,6 +47,7 @@ auch Fragen und Fehlermeldungen auf.
 - 🛡️ Globale Admins/Moderatoren
 - 🛡️ Forum-spezifische Moderatoren
 - 🚦 Freigabe-System pro Forum (Themen/Antworten optional)
+- 🚦 Erster Beitrag neuer Mitglieder wartet auf Freigabe (abschaltbar)
 - ✏️ Mod-Edit-Marker mit Pflicht-Begründung
 - 🚨 Meldungs-System
 - ⚠️ Warnungs-System mit Auto-Ban-Schwelle

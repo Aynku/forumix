@@ -112,7 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content'])) {
         $needsApproval = false;
         if (!$cu['is_admin'] && !$cu['is_mod'] && empty($cu['is_owner'])) {
             $board = db_fetch('SELECT require_approval_replies FROM boards WHERE board_id = ?', [$thread['board_id']]);
-            $needsApproval = !empty($board['require_approval_replies']);
+            $needsApproval = !empty($board['require_approval_replies'])
+                          || erster_beitrag_wartet($cu, (int) $thread['board_id']);
         }
         $isApproved = $needsApproval ? 0 : 1;
 
@@ -175,6 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['content'])) {
             flash(t('thread_post_created'), 'success');
             redirect(FORUM_URL . '/thread.php?id=' . $threadId . '&page=last#post' . $postId);
         } else {
+            moderation_ueber_wartendes((int) $thread['board_id'], $threadId, (int) $postId, (int) $cu['user_id']);
             flash(t('thread_post_pending'), 'info');
             redirect(FORUM_URL . '/thread.php?id=' . $threadId);
         }

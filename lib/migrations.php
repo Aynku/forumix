@@ -119,6 +119,7 @@ function migration_title(string $version): string {
         'v30' => t('mig_v30'),
         'v31' => t('mig_v31'),
         'v32' => t('mig_v32'),
+        'v33' => t('mig_v33'),
     ];
     return $titles[$version] ?? $version;
 }

@@ -8,7 +8,8 @@ if (!defined('FORUM_RUNNING')) { http_response_code(403); die('Forbidden'); }
 function pending_approval_count(): int {
     try {
         $threads = db_count('SELECT COUNT(*) FROM threads WHERE COALESCE(is_approved, 1) = 0' . sichtbar_sql());
-        $posts   = db_count('SELECT COUNT(*) FROM posts   WHERE COALESCE(is_approved, 1) = 0' . sichtbar_sql());
+        // Der erste Beitrag eines wartenden Themas steckt schon im Thema.
+        $posts   = count(pending_posts());
         return $threads + $posts;
     } catch (Exception $e) { return 0; }
 }
@@ -26,7 +27,7 @@ function pending_threads(): array {
             FROM threads t
             JOIN users u ON u.user_id = t.user_id
             JOIN boards b ON b.board_id = t.board_id
-            LEFT JOIN posts p ON p.thread_id = t.thread_id AND p.user_id = t.user_id
+            LEFT JOIN posts p ON p.post_id = (SELECT MIN(p2.post_id) FROM posts p2 WHERE p2.thread_id = t.thread_id)
             WHERE COALESCE(t.is_approved, 1) = 0' . sichtbar_sql('t') . '
             ORDER BY t.created_at ASC
         ');
@@ -34,7 +35,9 @@ function pending_threads(): array {
 }
 
 /**
- * Alle wartenden Antwort-Posts (nicht Thread-Eröffnung)
+ * Alle wartenden Posts in sichtbaren Themen. Auch der erste Beitrag kann
+ * dabei sein: wenn er nach einer Änderung neu wartet, das Thema aber schon
+ * Antworten von anderen hat.
  */
 function pending_posts(): array {
     try {
@@ -47,9 +50,8 @@ function pending_posts(): array {
             JOIN threads t ON t.thread_id = p.thread_id
             JOIN boards b ON b.board_id = t.board_id
             JOIN users u ON u.user_id = p.user_id
-            WHERE COALESCE(p.is_approved, 1) = 0' . sichtbar_sql('p') . '
+            WHERE COALESCE(p.is_approved, 1) = 0' . sichtbar_sql('p') . sichtbar_sql('t') . '
               AND COALESCE(t.is_approved, 1) = 1
-              AND p.post_id != COALESCE((SELECT MIN(post_id) FROM posts WHERE thread_id = t.thread_id), 0)
             ORDER BY p.created_at ASC
         ');
     } catch (Exception $e) { return []; }
@@ -71,9 +73,8 @@ function approve_thread(int $threadId): bool {
             db_execute('UPDATE posts SET is_approved = 1 WHERE post_id = ?', [$firstPost['post_id']]);
         }
 
-        // Counter erhöhen
-        db_execute('UPDATE boards SET thread_count = thread_count + 1, post_count = post_count + 1, last_post_id = ? WHERE board_id = ?',
-            [$firstPost['post_id'] ?? null, $t['board_id']]);
+        thema_zaehler_neu($threadId);
+        board_zaehler_neu((int) $t['board_id']);
         db_execute('UPDATE users SET post_count = post_count + 1 WHERE user_id = ?', [$t['user_id']]);
 
         DB::get()->commit();
@@ -110,16 +111,22 @@ function approve_post(int $postId): bool {
 
         DB::get()->beginTransaction();
         db_execute('UPDATE posts SET is_approved = 1 WHERE post_id = ?', [$postId]);
-        db_execute('UPDATE threads SET reply_count = reply_count + 1, last_post_id = ? WHERE thread_id = ?',
-            [$postId, $p['thread_id']]);
-        db_execute('UPDATE boards SET post_count = post_count + 1, last_post_id = ? WHERE board_id = ?',
-            [$postId, $p['board_id']]);
+        // Nachzaehlen statt hochzaehlen: ein erneut wartender Beitrag ist nicht
+        // der neueste im Thema, sobald danach jemand geantwortet hat.
+        thema_zaehler_neu((int) $p['thread_id']);
+        board_zaehler_neu((int) $p['board_id']);
         db_execute('UPDATE users SET post_count = post_count + 1 WHERE user_id = ?', [$p['user_id']]);
         DB::get()->commit();
 
         // Mentions + Subscriber benachrichtigen
         try { process_mentions($p['content'], (int) $p['thread_id'], $postId, (int) $p['user_id']); } catch (Exception $e) {}
-        try { notify_thread_subscribers((int) $p['thread_id'], $postId, (int) $p['user_id']); } catch (Exception $e) {}
+        // Wartet ein Beitrag nach einer Aenderung zum zweiten Mal, haben die
+        // Abonnenten ihre Nachricht samt Mail schon bekommen.
+        try {
+            if (db_count("SELECT COUNT(*) FROM notifications WHERE post_id = ? AND type = 'reply'", [$postId]) === 0) {
+                notify_thread_subscribers((int) $p['thread_id'], $postId, (int) $p['user_id']);
+            }
+        } catch (Exception $e) {}
         try { update_user_rank((int) $p['user_id']); } catch (Exception $e) {}
         try { check_achievements((int) $p['user_id']); } catch (Exception $e) {}
 
@@ -145,7 +152,9 @@ function approve_post(int $postId): bool {
 function reject_post(int $postId, string $reason = ''): bool {
     try {
         $p = db_fetch('SELECT * FROM posts WHERE post_id = ?', [$postId]);
-        if (!$p) return false;
+        // Ablehnen loescht endgueltig. Hat ein anderer Moderator den Beitrag
+        // inzwischen freigegeben, darf ein alter Klick ihn nicht mitnehmen.
+        if (!$p || (int) ($p['is_approved'] ?? 1) === 1) return false;
 
         // Autor benachrichtigen vor dem Löschen
         try {
@@ -165,7 +174,7 @@ function reject_post(int $postId, string $reason = ''): bool {
 function reject_thread(int $threadId, string $reason = ''): bool {
     try {
         $t = db_fetch('SELECT * FROM threads WHERE thread_id = ?', [$threadId]);
-        if (!$t) return false;
+        if (!$t || (int) ($t['is_approved'] ?? 1) === 1) return false;
 
         try {
             create_notification((int) $t['user_id'], 'rejected', [
@@ -181,6 +190,110 @@ function reject_thread(int $threadId, string $reason = ''): bool {
         db_execute('DELETE FROM threads WHERE thread_id = ?', [$threadId]);
         return true;
     } catch (Exception $e) { return false; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// ERSTER BEITRAG NEUER MITGLIEDER (v1.12.0)
+// Werbekonten melden sich an, bestaetigen ihre Mail und schreiben sofort.
+// Wer noch keinen freigegebenen Beitrag hat, wartet deshalb in jedem Forum,
+// unabhaengig von der Freigabe des einzelnen Forums.
+// ═══════════════════════════════════════════════════════════════════════
+
+/** Wartet ein Beitrag dieses Mitglieds, weil es noch neu ist? */
+function erster_beitrag_wartet(array $user, int $boardId, int $ohnePost = 0): bool
+{
+    if ((string) get_setting('first_post_approval', '0') !== '1') return false;
+    if (is_mod_for_board((int) $user['user_id'], $boardId) || !empty($user['is_owner'])) return false;
+
+    // Gezaehlt wird, was freigegeben UND noch da ist. Geloeschte Werbung macht
+    // aus einem neuen Konto kein altes.
+    return db_count('SELECT COUNT(*) FROM posts
+                      WHERE user_id = ? AND post_id <> ? AND COALESCE(is_approved, 1) = 1' . sichtbar_sql(),
+                    [(int) $user['user_id'], $ohnePost]) === 0;
+}
+
+/** Adressen in einem Beitrag, ohne die des eigenen Forums. */
+function beitrag_adressen(string $text): array
+{
+    preg_match_all('~(?:https?://|www\.)[^\s\[\]"\'<>]+~iu', $text, $frei);
+    preg_match_all('~\[(?:url|img)(?:=([^\]]+)\]|\]([^\[]+))~iu', $text, $marken);
+
+    $alle = array_merge($frei[0], array_filter($marken[1]), array_filter($marken[2]));
+    $alle = array_map(fn($a) => rtrim(mb_strtolower(trim($a, " \t\r\n\"'")), '.,;:!?)'), $alle);
+
+    $eigen = mb_strtolower(rtrim(FORUM_URL, '/'));
+    return array_values(array_unique(array_filter($alle,
+        fn($a) => $a !== '' && $a !== $eigen && !str_starts_with($a, $eigen . '/'))));
+}
+
+/** Steht im neuen Text eine Adresse, die im alten nicht stand? */
+function neue_adresse_im_text(string $alt, string $neu): bool
+{
+    return array_diff(beitrag_adressen($neu), beitrag_adressen($alt)) !== [];
+}
+
+/**
+ * Freigegebenen Beitrag zurueck in die Warteschlange legen.
+ *
+ * Steht im Thema sonst nichts Sichtbares, wartet das ganze Thema. Haben andere
+ * schon geantwortet, bleibt es stehen und nur der eine Beitrag verschwindet.
+ */
+function beitrag_erneut_wartend(int $postId): bool
+{
+    $p = db_fetch('SELECT p.post_id, p.thread_id, p.user_id, p.is_approved, t.board_id
+                     FROM posts p JOIN threads t ON t.thread_id = p.thread_id
+                    WHERE p.post_id = ?', [$postId]);
+    if (!$p || (int) $p['is_approved'] === 0) return false;
+
+    $uebrige = db_count('SELECT COUNT(*) FROM posts
+                          WHERE thread_id = ? AND post_id <> ? AND COALESCE(is_approved, 1) = 1' . sichtbar_sql(),
+                        [$p['thread_id'], $postId]);
+
+    DB::get()->beginTransaction();
+    try {
+        db_execute('UPDATE posts SET is_approved = 0 WHERE post_id = ?', [$postId]);
+        if ($uebrige === 0) {
+            db_execute('UPDATE threads SET is_approved = 0 WHERE thread_id = ?', [$p['thread_id']]);
+        }
+        db_execute('UPDATE users SET post_count = GREATEST(CAST(post_count AS SIGNED) - 1, 0) WHERE user_id = ?',
+                   [$p['user_id']]);
+        thema_zaehler_neu((int) $p['thread_id']);
+        board_zaehler_neu((int) $p['board_id']);
+        DB::get()->commit();
+    } catch (Throwable $e) {
+        if (DB::get()->inTransaction()) DB::get()->rollBack();
+        throw $e;
+    }
+    return true;
+}
+
+/**
+ * Sagt der Moderation, dass etwas wartet.
+ *
+ * Je Verfasser hoechstens eine ungelesene Nachricht: ein Werbekonto, das
+ * zwanzigmal schreibt, soll nicht zwanzigmal klingeln.
+ */
+function moderation_ueber_wartendes(int $boardId, int $threadId, int $postId, int $userId): void
+{
+    try {
+        $mods = db_fetchAll(
+            'SELECT u.user_id FROM users u
+              WHERE u.is_banned = 0 AND u.user_id <> ?
+                AND (u.is_mod = 1 OR u.is_admin = 1 OR COALESCE(u.is_owner, 0) = 1
+                     OR EXISTS (SELECT 1 FROM board_moderators bm
+                                 WHERE bm.user_id = u.user_id AND bm.board_id = ?))
+                AND NOT EXISTS (SELECT 1 FROM notifications n
+                                 WHERE n.user_id = u.user_id AND n.type = \'pending\'
+                                   AND n.from_user_id = ? AND n.is_read = 0)',
+            [$userId, $boardId, $userId]);
+        foreach ($mods as $m) {
+            create_notification((int) $m['user_id'], 'pending', [
+                'from_user_id' => $userId, 'thread_id' => $threadId, 'post_id' => $postId,
+            ]);
+        }
+    } catch (Exception $e) {
+        error_log('moderation_ueber_wartendes: ' . $e->getMessage());
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════

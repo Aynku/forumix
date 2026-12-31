@@ -102,8 +102,8 @@ render('index', [
         // "Neuestes Mitglied" beworben. Fuer den Leser ist ein anonymisiertes
         // Konto kein Mitglied mehr — die Beitraege bleiben ja trotzdem stehen.
         'members' => db_count('SELECT COUNT(*) FROM users WHERE COALESCE(is_deleted, 0) = 0'),
-        'threads' => db_count('SELECT COUNT(*) FROM threads WHERE 1 = 1' . sichtbar_sql()),
-        'posts'   => db_count('SELECT COUNT(*) FROM posts WHERE 1 = 1' . sichtbar_sql()),
+        'threads' => db_count('SELECT COUNT(*) FROM threads WHERE COALESCE(is_approved, 1) = 1' . sichtbar_sql()),
+        'posts'   => db_count('SELECT COUNT(*) FROM posts WHERE COALESCE(is_approved, 1) = 1' . sichtbar_sql()),
         'newest'  => db_fetch('SELECT user_id, username, registered_at FROM users
                                WHERE COALESCE(is_deleted, 0) = 0 AND COALESCE(is_banned, 0) = 0
                                ORDER BY registered_at DESC LIMIT 1'),

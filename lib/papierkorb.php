@@ -72,14 +72,17 @@ function beitrag_geloescht(array $beitrag): bool
 function beitrag_in_papierkorb(int $postId, int $modId): bool
 {
     if (!papierkorb_bereit()) return false;
-    $p = db_fetch('SELECT p.post_id, p.thread_id, p.user_id, p.deleted_at, t.board_id
+    $p = db_fetch('SELECT p.post_id, p.thread_id, p.user_id, p.deleted_at, p.is_approved, t.board_id
                      FROM posts p JOIN threads t ON t.thread_id = p.thread_id
                     WHERE p.post_id = ?', [$postId]);
     if (!$p || !empty($p['deleted_at'])) return false;
 
     db_execute('UPDATE posts SET deleted_at = NOW(), deleted_by = ?, deleted_with_thread = 0
                  WHERE post_id = ?', [$modId, $postId]);
-    zaehler_verschieben((int) $p['thread_id'], (int) $p['board_id'], (int) $p['user_id'], -1);
+    // Was noch auf Freigabe wartet, wurde nie mitgezaehlt.
+    if ((int) ($p['is_approved'] ?? 1) === 1) {
+        zaehler_verschieben((int) $p['thread_id'], (int) $p['board_id'], (int) $p['user_id'], -1);
+    }
     letzten_beitrag_neu_setzen((int) $p['thread_id'], (int) $p['board_id']);
     return true;
 }
@@ -88,14 +91,16 @@ function beitrag_in_papierkorb(int $postId, int $modId): bool
 function beitrag_zurueckholen(int $postId): bool
 {
     if (!papierkorb_bereit()) return false;
-    $p = db_fetch('SELECT p.post_id, p.thread_id, p.user_id, p.deleted_at, t.board_id
+    $p = db_fetch('SELECT p.post_id, p.thread_id, p.user_id, p.deleted_at, p.is_approved, t.board_id
                      FROM posts p JOIN threads t ON t.thread_id = p.thread_id
                     WHERE p.post_id = ?', [$postId]);
     if (!$p || empty($p['deleted_at'])) return false;
 
     db_execute('UPDATE posts SET deleted_at = NULL, deleted_by = NULL, deleted_with_thread = 0
                  WHERE post_id = ?', [$postId]);
-    zaehler_verschieben((int) $p['thread_id'], (int) $p['board_id'], (int) $p['user_id'], +1);
+    if ((int) ($p['is_approved'] ?? 1) === 1) {
+        zaehler_verschieben((int) $p['thread_id'], (int) $p['board_id'], (int) $p['user_id'], +1);
+    }
     letzten_beitrag_neu_setzen((int) $p['thread_id'], (int) $p['board_id']);
     return true;
 }
@@ -123,10 +128,10 @@ function beitrag_endgueltig_loeschen(int $postId): bool
 function thema_in_papierkorb(int $threadId, int $modId): bool
 {
     if (!papierkorb_bereit()) return false;
-    $t = db_fetch('SELECT thread_id, board_id, deleted_at FROM threads WHERE thread_id = ?', [$threadId]);
+    $t = db_fetch('SELECT thread_id, board_id, deleted_at, is_approved FROM threads WHERE thread_id = ?', [$threadId]);
     if (!$t || !empty($t['deleted_at'])) return false;
 
-    $sichtbare = db_fetchAll('SELECT post_id, user_id FROM posts WHERE thread_id = ?' . sichtbar_sql(),
+    $sichtbare = db_fetchAll('SELECT post_id, user_id FROM posts WHERE thread_id = ? AND COALESCE(is_approved, 1) = 1' . sichtbar_sql(),
                              [$threadId]);
 
     db_execute('UPDATE threads SET deleted_at = NOW(), deleted_by = ? WHERE thread_id = ?', [$modId, $threadId]);
@@ -139,9 +144,9 @@ function thema_in_papierkorb(int $threadId, int $modId): bool
         db_execute('UPDATE users SET post_count = GREATEST(CAST(post_count AS SIGNED) - 1, 0) WHERE user_id = ?',
                    [$p['user_id']]);
     }
-    db_execute('UPDATE boards SET thread_count = GREATEST(CAST(thread_count AS SIGNED) - 1, 0),
+    db_execute('UPDATE boards SET thread_count = GREATEST(CAST(thread_count AS SIGNED) - ?, 0),
                                   post_count   = GREATEST(CAST(post_count AS SIGNED) - ?, 0)
-                 WHERE board_id = ?', [count($sichtbare), $t['board_id']]);
+                 WHERE board_id = ?', [(int) ($t['is_approved'] ?? 1), count($sichtbare), $t['board_id']]);
     letzten_beitrag_am_brett_neu_setzen((int) $t['board_id']);
     return true;
 }
@@ -150,13 +155,14 @@ function thema_in_papierkorb(int $threadId, int $modId): bool
 function thema_zurueckholen(int $threadId): bool
 {
     if (!papierkorb_bereit()) return false;
-    $t = db_fetch('SELECT thread_id, board_id, deleted_at, deleted_by FROM threads WHERE thread_id = ?', [$threadId]);
+    $t = db_fetch('SELECT thread_id, board_id, deleted_at, deleted_by, is_approved FROM threads WHERE thread_id = ?', [$threadId]);
     if (!$t || empty($t['deleted_at'])) return false;
 
     // Nur die, die MIT dem Thema gegangen sind. Was vorher einzeln im
     // Papierkorb lag, bleibt drin.
     $mit = db_fetchAll('SELECT post_id, user_id FROM posts
-                         WHERE thread_id = ? AND deleted_with_thread = 1', [$threadId]);
+                         WHERE thread_id = ? AND deleted_with_thread = 1
+                           AND COALESCE(is_approved, 1) = 1', [$threadId]);
 
     db_execute('UPDATE threads SET deleted_at = NULL, deleted_by = NULL WHERE thread_id = ?', [$threadId]);
     db_execute('UPDATE posts SET deleted_at = NULL, deleted_by = NULL, deleted_with_thread = 0
@@ -165,8 +171,8 @@ function thema_zurueckholen(int $threadId): bool
     foreach ($mit as $p) {
         db_execute('UPDATE users SET post_count = post_count + 1 WHERE user_id = ?', [$p['user_id']]);
     }
-    db_execute('UPDATE boards SET thread_count = thread_count + 1, post_count = post_count + ?
-                 WHERE board_id = ?', [count($mit), $t['board_id']]);
+    db_execute('UPDATE boards SET thread_count = thread_count + ?, post_count = post_count + ?
+                 WHERE board_id = ?', [(int) ($t['is_approved'] ?? 1), count($mit), $t['board_id']]);
     letzten_beitrag_neu_setzen($threadId, (int) $t['board_id']);
     return true;
 }
@@ -205,7 +211,7 @@ function zaehler_verschieben(int $threadId, int $boardId, int $userId, int $rich
 /** Letzter sichtbarer Beitrag eines Themas und seines Bretts. */
 function letzten_beitrag_neu_setzen(int $threadId, int $boardId): void
 {
-    $letzter = db_fetch('SELECT post_id FROM posts WHERE thread_id = ?' . sichtbar_sql()
+    $letzter = db_fetch('SELECT post_id FROM posts WHERE thread_id = ? AND COALESCE(is_approved, 1) = 1' . sichtbar_sql()
                         . ' ORDER BY post_id DESC LIMIT 1', [$threadId]);
     db_execute('UPDATE threads SET last_post_id = ? WHERE thread_id = ?',
                [$letzter['post_id'] ?? null, $threadId]);
@@ -216,7 +222,8 @@ function letzten_beitrag_am_brett_neu_setzen(int $boardId): void
 {
     $letzter = db_fetch('SELECT p.post_id FROM posts p
                            JOIN threads t ON t.thread_id = p.thread_id
-                          WHERE t.board_id = ?' . sichtbar_sql('p') . sichtbar_sql('t')
+                          WHERE t.board_id = ? AND COALESCE(p.is_approved, 1) = 1
+                            AND COALESCE(t.is_approved, 1) = 1' . sichtbar_sql('p') . sichtbar_sql('t')
                         . ' ORDER BY p.post_id DESC LIMIT 1', [$boardId]);
     db_execute('UPDATE boards SET last_post_id = ? WHERE board_id = ?',
                [$letzter['post_id'] ?? null, $boardId]);
@@ -231,11 +238,15 @@ function letzten_beitrag_am_brett_neu_setzen(int $boardId): void
  */
 function thema_zaehler_neu(int $threadId): void
 {
-    $n = db_count('SELECT COUNT(*) FROM posts WHERE thread_id = ?' . sichtbar_sql(), [$threadId]);
-    $letzter = db_fetch('SELECT post_id FROM posts WHERE thread_id = ?' . sichtbar_sql()
+    // Ueber die Kennung ausnehmen statt eins abzuziehen: der erste Beitrag kann
+    // selbst auf Freigabe warten und ist dann gar nicht mitgezaehlt.
+    $erster = db_count('SELECT COALESCE(MIN(post_id), 0) FROM posts WHERE thread_id = ?' . sichtbar_sql(), [$threadId]);
+    $n = db_count('SELECT COUNT(*) FROM posts WHERE thread_id = ? AND COALESCE(is_approved, 1) = 1
+                    AND post_id <> ?' . sichtbar_sql(), [$threadId, $erster]);
+    $letzter = db_fetch('SELECT post_id FROM posts WHERE thread_id = ? AND COALESCE(is_approved, 1) = 1' . sichtbar_sql()
                         . ' ORDER BY post_id DESC LIMIT 1', [$threadId]);
     db_execute('UPDATE threads SET reply_count = ?, last_post_id = ? WHERE thread_id = ?',
-               [max(0, $n - 1), $letzter['post_id'] ?? null, $threadId]);
+               [$n, $letzter['post_id'] ?? null, $threadId]);
 }
 
 /** Themen im Papierkorb. Für die Mod-Ansicht. */

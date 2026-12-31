@@ -85,7 +85,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Eigener Edit – wie gehabt
             db_execute('UPDATE posts SET content = ?, edited_at = NOW(), edited_by = ? WHERE post_id = ?',
                 [$content, $cu['user_id'], $postId]);
-            flash(t('edit_post_saved'), 'success');
+
+            // Harmlos anfangen, freigeben lassen, dann die Werbung
+            // hineinschreiben: solange es der einzige freigegebene Beitrag
+            // ist, wartet er mit einer neuen Adresse noch einmal.
+            if ((int) ($post['is_approved'] ?? 1) === 1
+                && neue_adresse_im_text($post['content'], $content)
+                && erster_beitrag_wartet($cu, (int) $post['board_id'], (int) $postId)
+                && beitrag_erneut_wartend((int) $postId)) {
+                moderation_ueber_wartendes((int) $post['board_id'], (int) $post['thread_id'],
+                                           (int) $postId, (int) $cu['user_id']);
+                flash(t('edit_post_pending'), 'info');
+            } else {
+                flash(t('edit_post_saved'), 'success');
+            }
         }
 
         if ($tagsEditable) {

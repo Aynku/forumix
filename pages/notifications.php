@@ -62,6 +62,12 @@ if (isset($_GET['read'])) {
             }
             // Sonst: kein Zugriff – einfach zur Notifications-Übersicht
         }
+        if ($n['type'] === 'pending') {
+            if (is_admin()) redirect(FORUM_URL . '/admin/?action=approval');
+            if (is_mod() || !empty(mod_for_boards((int) $cu['user_id']))) {
+                redirect(FORUM_URL . '/mod.php?action=approval');
+            }
+        }
         if ($n['type'] === 'warning') {
             redirect(FORUM_URL . '/profile.php?id=' . $cu['user_id']);
         }
