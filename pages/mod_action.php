@@ -157,7 +157,8 @@ switch ($action) {
         thema_endgueltig_loeschen($threadId);
         mod_log_entry('purge_thread', 'thread', $threadId, 'endgültig');
         flash(t('mod_thread_purged'), 'success');
-        redirect(FORUM_URL . '/board.php?id=' . $t['board_id']);
+        // Endgültig gelöscht wird nur im Papierkorb, dort geht es auch weiter.
+        redirect(FORUM_URL . '/mod.php?action=papierkorb');
 
     case 'delete_post':
         ensure_board_permission(null, $postId);
@@ -203,7 +204,8 @@ switch ($action) {
         beitrag_endgueltig_loeschen($postId);
         mod_log_entry('purge_post', 'post', $postId, 'endgültig');
         flash(t('mod_post_purged'), 'success');
-        redirect(FORUM_URL . '/thread.php?id=' . $p['thread_id']);
+        // Endgültig gelöscht wird nur im Papierkorb, dort geht es auch weiter.
+        redirect(FORUM_URL . '/mod.php?action=papierkorb');
 
     /* Teilen: ab dem angegebenen Beitrag wandert alles Folgende in ein neues
        Thema. Der haeufigste Fall im Betrieb — ein Gespraech driftet ab einer

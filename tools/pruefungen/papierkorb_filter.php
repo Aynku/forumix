@@ -76,4 +76,13 @@ $pruefungen['Loeschen legt in den Papierkorb, es entfernt nichts'] = function ()
     }
 };
 
+$pruefungen['Nach dem endgueltigen Loeschen geht es im Papierkorb weiter'] = function () use ($lies) {
+    $q = $lies('pages/mod_action.php');
+    foreach (['mod_thread_purged', 'mod_post_purged'] as $meldung) {
+        if (!str_contains(substr($q, strpos($q, $meldung), 250), "/mod.php?action=papierkorb'")) {
+            throw new RuntimeException("Nach $meldung landet man nicht im Papierkorb");
+        }
+    }
+};
+
 return $pruefungen;
