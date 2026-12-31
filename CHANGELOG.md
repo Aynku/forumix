@@ -8,6 +8,17 @@ Versionierung nach [SemVer](https://semver.org): `MAJOR.MINOR.PATCH`
 
 ---
 
+## v1.11.3 (2026-12-31)
+
+### Papierkorb bleibt nach dem Löschen offen
+
+Wer im Papierkorb ein Thema oder einen Beitrag endgültig löscht, bleibt jetzt
+im Papierkorb. Bisher führte jedes Löschen zurück ins Forum oder ins Thema.
+
+Keine Migration nötig.
+
+---
+
 ## v1.11.2 (2026-12-26)
 
 ### Kontaktformular besser gegen Werbung geschützt
